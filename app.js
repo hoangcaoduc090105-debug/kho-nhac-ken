@@ -1,5 +1,5 @@
 'use strict';
-/* Kho Nhạc Kèn — sổ bài nhạc YouTube của ba.
+/* Bảo Saxophone (tên cũ: Kho Nhạc Kèn) — sổ bài nhạc YouTube của ba.
    Mọi dữ liệu nằm trong localStorage của máy. Không tài khoản, không máy chủ.
    Màn hình đổi theo địa chỉ sau dấu # để nút Quay lại của Android hoạt động tự nhiên. */
 
@@ -34,6 +34,7 @@ function freshData() {
     version: 1,
     topics: DEFAULT_TOPICS.map(([icon, name]) => ({ id: uid(), icon, name })),
     videos: [],
+    sets: [],
     settings: { size: 'lg', sort: 'az' },
     lastBackup: null,
   };
@@ -46,6 +47,7 @@ function load() {
       const d = JSON.parse(raw);
       if (d && Array.isArray(d.topics) && Array.isArray(d.videos)) {
         d.settings = Object.assign({ size: 'lg', sort: 'az' }, d.settings);
+        if (!Array.isArray(d.sets)) d.sets = []; // thêm 2026-12: danh sách buổi diễn
         return d;
       }
     }
@@ -72,6 +74,9 @@ function save() {
 const topicById = (id) => db.topics.find((t) => t.id === id);
 const videoById = (id) => db.videos.find((v) => v.id === id);
 const videoByYt = (yt) => db.videos.find((v) => v.ytId === yt);
+const setById = (id) => db.sets.find((x) => x.id === id);
+/** Các bài của một buổi diễn, đúng thứ tự; bài đã bị xoá khỏi kho thì bỏ qua. */
+const setVideos = (set) => set.videoIds.map(videoById).filter(Boolean);
 const videosIn = (topicId) => {
   if (topicId === 'all') return db.videos.slice();
   if (topicId === 'none') return db.videos.filter((v) => !v.topicIds.some((id) => topicById(id)));
@@ -219,7 +224,7 @@ function header() {
   <header class="top">
     <a class="brand" href="#/">
       <img src="icons/icon-192.png" alt="">
-      <span><b>Kho Nhạc Kèn</b><small>Bài nhạc của ba, xếp theo chủ đề</small></span>
+      <span><b>Bảo Saxophone</b><small>Bài nhạc của ba, xếp theo chủ đề</small></span>
     </a>
     <nav>
       <a class="btn" href="#/huong-dan"><span class="icon">❓</span> Cách dùng</a>
@@ -431,7 +436,7 @@ function bindAddTopic() {
 function browse(topicId) {
   const app = $('#app');
   const wide = WIDE.matches;
-  const sideTop = `${searchBox(query)}<a class="btn primary big" href="${topicId && topicId !== 'all' && topicId !== 'none' ? '#/them?cd=' + topicId : '#/them'}"><span class="icon">＋</span> Thêm bài mới</a>${backupBanner()}`;
+  const sideTop = `${searchBox(query)}<a class="btn primary big" href="${topicId && topicId !== 'all' && topicId !== 'none' ? '#/them?cd=' + topicId : '#/them'}"><span class="icon">＋</span> Thêm bài mới</a><a class="btn big" href="#/dien"><span class="icon">🎤</span> Buổi diễn${db.sets.length ? ` (${db.sets.length} danh sách)` : ''}</a>${backupBanner()}`;
 
   if (wide) {
     const shown = topicId || 'all';
@@ -475,22 +480,42 @@ function browse(topicId) {
 
 /** Trình phát nhúng của YouTube cần mạng. Bài đã tải bằng Premium chỉ phát không mạng được trong ứng dụng YouTube,
     nên màn hình này luôn có nút "Mở trong ứng dụng YouTube" để dự phòng. */
-function player(videoId) {
+function player(videoId, setId) {
   const v = videoById(videoId);
   if (!v) { location.replace('#/'); return; }
+  // Đang diễn theo danh sách: hiện "Bài 3 / 8" và nút sang bài kế.
+  const set = setId ? setById(setId) : null;
+  let setNav = '';
+  if (set) {
+    const list = setVideos(set);
+    const i = list.findIndex((x) => x.id === v.id);
+    if (i !== -1) {
+      const prev = list[i - 1];
+      const next = list[i + 1];
+      setNav = `<div class="setbar">
+        <p class="setpos">🎤 <b>${esc(set.name)}</b> · Bài ${i + 1} / ${list.length}</p>
+        <div class="prow">
+          <button class="btn" data-go="${prev ? prev.id : ''}" ${prev ? '' : 'disabled'}>‹ Bài trước</button>
+          <button class="btn primary" data-go="${next ? next.id : ''}" ${next ? '' : 'disabled'}>Bài kế tiếp ›</button>
+        </div>
+        <p class="hint">${next ? `Kế tiếp: <b>${esc(next.title)}</b>` : 'Đây là bài cuối của danh sách.'}</p>
+      </div>`;
+    }
+  }
   const topics = v.topicIds.map(topicById).filter(Boolean).map((t) => `${esc(t.icon)} ${esc(t.name)}`).join(' · ');
   const online = navigator.onLine !== false;
   const src = `https://www.youtube.com/embed/${v.ytId}?autoplay=1&playsinline=1&rel=0&hl=vi`;
   const openYt = (primary) => `<a class="btn ${primary ? 'primary big' : ''}" href="${ytUrl(v.ytId)}" target="_blank" rel="noopener"><span class="icon">↗</span> Mở trong ứng dụng YouTube</a>`;
   $('#app').innerHTML = `<div class="page">
     <button class="btn back" id="b-back">‹ Quay lại danh sách</button>
-    <div class="pwrap">
+    <div class="pwrap ${setNav ? 'inset' : ''}">
       <h1 class="ptitle">${esc(v.title)}</h1>
       ${topics || v.note ? `<p class="pmeta">${topics}${v.note ? ` <span class="vnote">📝 ${esc(v.note)}</span>` : ''}</p>` : ''}
       ${online
         ? `<div class="player"><iframe src="${src}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
         : `<div class="banner"><p>📴 Máy đang không có mạng nên không phát trong app được. Bài nào ba đã tải về thì vẫn phát được trong ứng dụng YouTube.</p></div>
            <div class="stack">${openYt(true)}<button class="btn" id="b-retry">↻ Có mạng rồi, thử phát lại</button></div>`}
+      ${setNav}
       <div class="prow">
         ${online ? openYt(false) : ''}
         <a class="btn" href="#/sua/${v.id}"><span class="icon">✎</span> Sửa bài này</a>
@@ -499,7 +524,197 @@ function player(videoId) {
     </div></div>`;
   $('#b-back').onclick = () => (history.length > 1 ? history.back() : location.replace('#/'));
   const retry = $('#b-retry');
-  if (retry) retry.onclick = () => player(videoId);
+  if (retry) retry.onclick = () => player(videoId, setId);
+  // Sang bài khác trong danh sách: thay trang hiện tại, để nút Quay lại vẫn về thẳng danh sách.
+  $$('[data-go]').forEach((b) => (b.onclick = () => { if (b.dataset.go) location.replace(`#/phat/${b.dataset.go}?ds=${set.id}`); }));
+}
+
+/* ---------- buổi diễn: danh sách bài theo thứ tự cho từng buổi ---------- */
+
+/** Hộp gõ một cái tên (tạo / đổi tên danh sách buổi diễn). */
+function nameBox({ title, value = '', placeholder = '', okLabel }) {
+  return new Promise((resolve) => {
+    const dlg = $('#modal');
+    dlg.innerHTML = `
+      <h2>${esc(title)}</h2>
+      <label for="n-name"><b>Tên danh sách</b></label>
+      <input id="n-name" class="input" maxlength="80" autocomplete="off" value="${esc(value)}" placeholder="${esc(placeholder)}">
+      <p class="msg err" id="n-msg" hidden></p>
+      <div class="stack">
+        <button class="btn primary big" data-a="ok">${esc(okLabel)}</button>
+        <button class="btn" data-a="no">Huỷ</button>
+      </div>`;
+    const input = $('#n-name', dlg);
+    const ok = () => {
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!name) { const m = $('#n-msg', dlg); m.textContent = 'Ba gõ tên danh sách nha.'; m.hidden = false; input.focus(); return; }
+      dlg.close();
+      resolve(name);
+    };
+    $('[data-a="ok"]', dlg).onclick = ok;
+    // preventDefault: không thì phím Enter còn bấm luôn nút đang nằm dưới hộp sau khi hộp đóng.
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    $('[data-a="no"]', dlg).onclick = () => { dlg.close(); resolve(null); };
+    dlg.oncancel = () => resolve(null);
+    dlg.showModal();
+    input.focus();
+  });
+}
+
+function setsHome() {
+  const sets = db.sets.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  $('#app').innerHTML = `<div class="page">${header()}
+    <a class="btn back" href="#/">‹ Về trang chính</a>
+    <div class="card">
+      <h1>🎤 Buổi diễn</h1>
+      <p class="hint">Mỗi buổi diễn là một danh sách bài xếp sẵn theo thứ tự ba sẽ chơi. Tới giờ chỉ cần mở ra và bấm “Bài kế tiếp”.</p>
+      <div class="stack"><button class="btn primary big" id="new-set">＋ Tạo danh sách mới</button></div>
+      ${sets.length ? `<ul class="mlist">${sets.map((x) => `
+        <li><a class="srow" href="#/dien/${x.id}">
+          <span class="ticon">🎤</span>
+          <span class="tname">${esc(x.name)}<span class="tcount">${count(setVideos(x).length)}</span></span>
+          <span class="go">Mở ›</span>
+        </a></li>`).join('')}</ul>`
+      : `<div class="empty" style="margin-top:16px"><b>Chưa có danh sách nào.</b>Ví dụ: “Đám cưới tối thứ Bảy”, “Nhà hàng Giáng sinh”.</div>`}
+    </div></div>`;
+  $('#new-set').onclick = async () => {
+    const name = await nameBox({ title: 'Tạo danh sách buổi diễn', placeholder: 'Ví dụ: Đám cưới tối thứ Bảy', okLabel: '✓ Tạo danh sách' });
+    if (!name) return;
+    const x = { id: uid(), name, videoIds: [], createdAt: Date.now() };
+    db.sets.push(x);
+    if (!save()) return;
+    // Thay trang "tạo" bằng trang danh sách, rồi mở luôn màn hình chọn bài.
+    location.replace('#/dien/' + x.id);
+    location.hash = '#/dien/' + x.id + '/them';
+  };
+}
+
+function setView(setId) {
+  const set = setById(setId);
+  if (!set) { location.replace('#/dien'); return; }
+  const list = setVideos(set);
+  const play = (v) => `#/phat/${v.id}?ds=${set.id}`;
+  $('#app').innerHTML = `<div class="page">${header()}
+    <a class="btn back" href="#/dien">‹ Về các buổi diễn</a>
+    <div class="thead"><span class="ticon">🎤</span><h1>${esc(set.name)}<span class="tcount">${list.length ? count(list.length) + ' · theo thứ tự diễn' : 'Chưa có bài nào'}</span></h1></div>
+    ${list.length ? `<a class="btn primary big" href="${play(list[0])}"><span class="icon">▶</span> Bắt đầu diễn từ bài 1</a>` : ''}
+    <div class="tools" style="margin-top:12px">
+      <a class="btn ${list.length ? '' : 'primary big'}" href="#/dien/${set.id}/them">＋ ${list.length ? 'Thêm, bớt bài' : 'Chọn bài cho buổi diễn này'}</a>
+      <button class="btn" id="set-rename">✎ Đổi tên</button>
+      <button class="btn danger" id="set-del">🗑 Xoá danh sách</button>
+    </div>
+    <ul class="vlist">${list.map((v, i) => `
+      <li class="vrow">
+        <a class="vlink" href="${play(v)}">
+          <span class="num">${i + 1}</span>
+          <img class="thumb small" src="${ytThumb(v.ytId)}" alt="" loading="lazy">
+          <span class="vtext"><span class="vtitle">${esc(v.title)}</span>${v.note ? `<span class="vnote">📝 ${esc(v.note)}</span>` : ''}</span>
+        </a>
+        <div class="vactions">
+          <button class="btn small" data-up="${v.id}" ${i === 0 ? 'disabled' : ''} aria-label="Đưa ${esc(v.title)} lên">▲ Lên</button>
+          <button class="btn small" data-down="${v.id}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Đưa ${esc(v.title)} xuống">▼ Xuống</button>
+          <button class="btn small" data-out="${v.id}" aria-label="Bỏ ${esc(v.title)} khỏi danh sách">✕ Bỏ</button>
+        </div>
+      </li>`).join('')}</ul>
+  </div>`;
+
+  const keepScroll = (fn) => { const y = window.scrollY; fn(); setView(setId); window.scrollTo(0, y); };
+  const move = (id, d) => keepScroll(() => {
+    set.videoIds = setVideos(set).map((v) => v.id); // dọn luôn các bài đã bị xoá khỏi kho
+    const i = set.videoIds.indexOf(id);
+    const j = i + d;
+    if (i === -1 || j < 0 || j >= set.videoIds.length) return;
+    [set.videoIds[i], set.videoIds[j]] = [set.videoIds[j], set.videoIds[i]];
+    save();
+  });
+  $$('[data-up]').forEach((b) => (b.onclick = () => move(b.dataset.up, -1)));
+  $$('[data-down]').forEach((b) => (b.onclick = () => move(b.dataset.down, 1)));
+  $$('[data-out]').forEach((b) => (b.onclick = () => {
+    const v = videoById(b.dataset.out);
+    keepScroll(() => { set.videoIds = set.videoIds.filter((id) => id !== b.dataset.out); save(); });
+    toast(`Đã bỏ “${v ? v.title : 'bài'}” khỏi danh sách (bài vẫn còn trong kho)`);
+  }));
+  $('#set-rename').onclick = async () => {
+    const name = await nameBox({ title: 'Đổi tên danh sách', value: set.name, okLabel: '✓ Lưu tên' });
+    if (name) { set.name = name; save(); setView(setId); }
+  };
+  $('#set-del').onclick = async () => {
+    const yes = await confirmBox({
+      title: `Xoá danh sách “${set.name}”?`,
+      body: 'Chỉ xoá danh sách của buổi diễn này. Các bài <b>vẫn còn trong kho</b>.',
+      safe: 'Không xoá',
+      risky: 'Xoá danh sách',
+    });
+    if (!yes) return;
+    db.sets = db.sets.filter((x) => x.id !== set.id);
+    save();
+    toast(`Đã xoá danh sách “${set.name}”`);
+    location.replace('#/dien');
+  };
+}
+
+/** Chọn bài cho một buổi diễn: bấm ＋ Chọn / ✓ Đã chọn. Mỗi lần bấm là lưu ngay. */
+function setPicker(setId) {
+  const set = setById(setId);
+  if (!set) { location.replace('#/dien'); return; }
+  let topic = 'all';
+  const done = () => (history.length > 1 ? history.back() : location.replace('#/dien/' + set.id));
+  if (!db.videos.length) {
+    $('#app').innerHTML = `<div class="page"><button class="btn back" id="b-back">‹ Quay lại</button>
+      <div class="empty"><b>Kho chưa có bài nào.</b>Ba thêm bài vào kho trước, rồi quay lại chọn bài cho buổi diễn.<br>
+      <a class="btn primary big" href="#/them">＋ Thêm bài mới</a></div></div>`;
+    $('#b-back').onclick = done;
+    return;
+  }
+  $('#app').innerHTML = `<div class="page">
+    <button class="btn back" id="b-back">‹ Quay lại danh sách</button>
+    <h1>Chọn bài cho “${esc(set.name)}”</h1>
+    <p class="hint" style="margin-bottom:12px">Bấm <b>＋ Chọn</b> cạnh bài ba sẽ chơi. Bấm lần nữa để bỏ chọn. Thứ tự diễn xếp sau cũng được.</p>
+    <input id="pq" class="input" type="search" autocomplete="off" placeholder="🔍 Tìm bài (gõ không dấu cũng được)…" aria-label="Tìm bài">
+    <div class="chips" id="p-topics" style="margin:12px 0"></div>
+    <div id="p-list"></div>
+    <div class="savebar"><button class="btn primary big" id="p-done"></button></div>
+  </div>`;
+  const pq = $('#pq');
+  const drawChips = () => {
+    const chip = (id, label) => `<button type="button" class="chip" data-t="${id}" aria-pressed="${topic === id}">${label}</button>`;
+    $('#p-topics').innerHTML = chip('all', '📚 Tất cả') + db.topics.filter((t) => videosIn(t.id).length).map((t) => chip(t.id, `${esc(t.icon)} ${esc(t.name)}`)).join('');
+    $$('#p-topics [data-t]').forEach((b) => (b.onclick = () => { topic = b.dataset.t; drawChips(); drawList(); }));
+  };
+  const drawDone = () => { $('#p-done').textContent = `✓ Xong (đã chọn ${setVideos(set).length} bài)`; };
+  const drawList = () => {
+    const words = plain(pq.value).split(/\s+/).filter(Boolean);
+    const list = videosIn(topic).filter((v) => matches(v, words)).sort(byName);
+    $('#p-list').innerHTML = list.length ? `<ul class="vlist">${list.map((v) => {
+      const on = set.videoIds.includes(v.id);
+      const names = v.topicIds.map(topicById).filter(Boolean).map((t) => `${esc(t.icon)} ${esc(t.name)}`).join(' · ');
+      return `<li class="vrow">
+        <span class="vlink">
+          <img class="thumb small" src="${ytThumb(v.ytId)}" alt="" loading="lazy">
+          <span class="vtext"><span class="vtitle">${highlight(v.title, words)}</span>${names ? `<span class="vmeta">${names}</span>` : ''}</span>
+        </span>
+        <div class="vactions"><button class="btn pick ${on ? 'primary' : ''}" data-pick="${v.id}" aria-pressed="${on}">${on ? '✓ Đã chọn' : '＋ Chọn'}</button></div>
+      </li>`;
+    }).join('')}</ul>` : `<div class="empty"><b>Không có bài nào khớp.</b>Ba thử gõ ít chữ hơn hoặc chọn “Tất cả”.</div>`;
+  };
+  $('#p-list').onclick = (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (!b) return;
+    const id = b.dataset.pick;
+    const on = set.videoIds.includes(id);
+    set.videoIds = on ? set.videoIds.filter((x) => x !== id) : [...set.videoIds, id];
+    save();
+    b.classList.toggle('primary', !on);
+    b.setAttribute('aria-pressed', !on);
+    b.textContent = on ? '＋ Chọn' : '✓ Đã chọn';
+    drawDone();
+  };
+  pq.oninput = drawList;
+  $('#b-back').onclick = done;
+  $('#p-done').onclick = done;
+  drawChips();
+  drawList();
+  drawDone();
 }
 
 /* ---------- thêm / sửa bài ---------- */
@@ -654,6 +869,7 @@ function editor(videoId, presetTopic) {
       });
       if (!yes) return;
       db.videos = db.videos.filter((v) => v.id !== editing.id);
+      db.sets.forEach((x) => { x.videoIds = x.videoIds.filter((id) => id !== editing.id); });
       save();
       toast(`Đã xoá “${editing.title}”`);
       history.length > 1 ? history.back() : location.replace('#/');
@@ -739,8 +955,8 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 function backupFile() {
   const d = new Date();
   const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const body = JSON.stringify({ app: APP_ID, version: 1, savedAt: d.toISOString(), topics: db.topics, videos: db.videos }, null, 1);
-  return new File([body], `kho-nhac-ken-${stamp}.json`, { type: 'application/json' });
+  const body = JSON.stringify({ app: APP_ID, version: 1, savedAt: d.toISOString(), topics: db.topics, videos: db.videos, sets: db.sets }, null, 1);
+  return new File([body], `bao-saxophone-${stamp}.json`, { type: 'application/json' });
 }
 
 /** Khôi phục là CHỈ THÊM: bài và chủ đề đang có không bị xoá hay ghi đè. */
@@ -749,6 +965,8 @@ function mergeBackup(data) {
   const idMap = {};
   let newTopics = 0;
   let newVideos = 0;
+  let newSets = 0;
+  const vidMap = {};
   data.topics.forEach((t) => {
     if (!t || !t.name) return;
     const same = db.topics.find((x) => plain(x.name) === plain(t.name));
@@ -759,11 +977,19 @@ function mergeBackup(data) {
     if (!v || !/^[A-Za-z0-9_-]{11}$/.test(v.ytId || '')) return;
     const ids = (v.topicIds || []).map((id) => idMap[id]).filter(Boolean);
     const have = videoByYt(v.ytId);
-    if (have) { have.topicIds = [...new Set([...have.topicIds, ...ids])]; return; }
-    db.videos.push({ id: uid(), ytId: v.ytId, title: String(v.title || 'Bài chưa đặt tên'), note: String(v.note || ''), topicIds: ids, addedAt: v.addedAt || Date.now() });
+    if (have) { have.topicIds = [...new Set([...have.topicIds, ...ids])]; vidMap[v.id] = have.id; return; }
+    const nid = uid();
+    vidMap[v.id] = nid;
+    db.videos.push({ id: nid, ytId: v.ytId, title: String(v.title || 'Bài chưa đặt tên'), note: String(v.note || ''), topicIds: ids, addedAt: v.addedAt || Date.now() });
     newVideos++;
   });
-  return { newTopics, newVideos };
+  // Buổi diễn: chỉ thêm danh sách chưa có (so theo tên), không đụng danh sách đang có.
+  (Array.isArray(data.sets) ? data.sets : []).forEach((x) => {
+    if (!x || !x.name || db.sets.some((y) => plain(y.name) === plain(x.name))) return;
+    db.sets.push({ id: uid(), name: String(x.name), videoIds: [...new Set((x.videoIds || []).map((id) => vidMap[id]).filter(Boolean))], createdAt: x.createdAt || Date.now() });
+    newSets++;
+  });
+  return { newTopics, newVideos, newSets };
 }
 
 function settings() {
@@ -821,7 +1047,7 @@ function settings() {
   const share = $('#b-share');
   if (share) share.onclick = async () => {
     try {
-      await navigator.share({ files: [backupFile()], title: 'Sao lưu Kho Nhạc Kèn' });
+      await navigator.share({ files: [backupFile()], title: 'Sao lưu Bảo Saxophone' });
       markSaved();
       toast('Đã gửi file sao lưu');
       settings();
@@ -833,10 +1059,10 @@ function settings() {
     try {
       const r = mergeBackup(JSON.parse(await file.text()));
       save();
-      toast(`✓ Đã khôi phục: thêm ${r.newVideos} bài, ${r.newTopics} chủ đề mới`);
+      toast(`✓ Đã khôi phục: thêm ${r.newVideos} bài, ${r.newTopics} chủ đề, ${r.newSets} danh sách buổi diễn`);
       settings();
     } catch (err) {
-      toast('⚠️ File này không phải file sao lưu của Kho Nhạc Kèn.');
+      toast('⚠️ File này không phải file sao lưu của Bảo Saxophone.');
     }
   };
   const inst = $('#b-install');
@@ -857,7 +1083,7 @@ function guide() {
       <h2>🎵 Lưu một bài mới</h2>
       <ol>
         <li>Mở bài đó trong <b>YouTube</b>, bấm <b>Chia sẻ</b>.</li>
-        <li><b>Cách nhanh:</b> chọn biểu tượng <b>Nhạc Kèn</b> trong danh sách chia sẻ, app sẽ tự mở với link đã dán sẵn.<br>
+        <li><b>Cách nhanh:</b> chọn biểu tượng <b>Bảo Saxophone</b> trong danh sách chia sẻ, app sẽ tự mở với link đã dán sẵn.<br>
             <b>Cách khác:</b> bấm <b>Sao chép đường liên kết</b>, mở app này, bấm <b>＋ Thêm bài mới</b> rồi bấm <b>📋 Dán link</b>.</li>
         <li>Tên bài tự hiện ra. Ba sửa cho ngắn gọn nếu muốn.</li>
         <li>Chọn chủ đề (chọn được nhiều chủ đề), rồi bấm <b>✓ Lưu bài</b>.</li>
@@ -870,6 +1096,15 @@ function guide() {
         <li>Hoặc gõ vào ô <b>Tìm bài</b>: gõ không dấu cũng ra, ví dụ “dem thanh” ra “Đêm Thánh Vô Cùng”.</li>
         <li>Bấm <b>▶ Phát</b> để xem bài ngay trong app (cần có mạng). Bấm nút ⛶ ở góc video để phóng to toàn màn hình.</li>
         <li>Chỗ diễn không có mạng? Bấm <b>▶ Phát</b> rồi bấm <b>Mở trong ứng dụng YouTube</b>: bài nào ba đã tải về bằng YouTube Premium thì vẫn phát được ở đó.</li>
+      </ol>
+    </div>
+    <div class="card guide">
+      <h2>🎤 Soạn bài cho một buổi diễn</h2>
+      <ol>
+        <li>Ở trang chính bấm <b>🎤 Buổi diễn</b>, rồi <b>＋ Tạo danh sách mới</b>, đặt tên, ví dụ “Đám cưới tối thứ Bảy”.</li>
+        <li>Bấm <b>＋ Chọn</b> cạnh những bài sẽ chơi. Xong thì dùng <b>▲ Lên</b>, <b>▼ Xuống</b> để xếp đúng thứ tự diễn.</li>
+        <li>Tới giờ diễn: mở danh sách, bấm <b>▶ Bắt đầu diễn</b>. Hết bài thì bấm <b>Bài kế tiếp ›</b>, không phải quay ra tìm.</li>
+        <li>Danh sách được giữ lại, lần sau có buổi tương tự ba mở ra dùng tiếp.</li>
       </ol>
     </div>
     <div class="card guide">
@@ -900,7 +1135,8 @@ function render() {
     case 'cd': return browse(parts[1] || 'all');
     case 'them': return editor(null, params.get('cd'));
     case 'sua': return editor(parts[1]);
-    case 'phat': return player(parts[1]);
+    case 'phat': return player(parts[1], params.get('ds'));
+    case 'dien': return !parts[1] ? setsHome() : parts[2] === 'them' ? setPicker(parts[1]) : setView(parts[1]);
     case 'chu-de': return manageTopics();
     case 'cai-dat': return settings();
     case 'huong-dan': return guide();
@@ -925,7 +1161,8 @@ document.addEventListener('error', (e) => {
 }, true);
 
 window.addEventListener('hashchange', render);
-WIDE.addEventListener('change', () => { if (!/^#\/(them|sua|phat)/.test(location.hash)) render(); });
+// Xoay máy: chỉ vẽ lại trang chính và trang chủ đề (các trang khác không đổi bố cục, và vẽ lại sẽ làm video phát lại từ đầu).
+WIDE.addEventListener('change', () => { if (/^(#\/?)?$|^#\/cd/.test(location.hash)) render(); });
 window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) { db = load(); render(); } });
 
 applySize();

@@ -1,11 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Bảo Saxophone: cây kèn saxophone màu đồng trên nền đỏ rượu. Hình nằm gọn trong vòng tròn giữa (Android cắt tròn). -->
   <rect width="512" height="512" fill="#8A2430"/>
-  <circle cx="256" cy="256" r="200" fill="none" stroke="#E0B84A" stroke-width="14"/>
-  <g fill="#F5D57A">
-    <rect x="200" y="140" width="26" height="200" rx="6"/>
-    <rect x="318" y="118" width="26" height="200" rx="6"/>
-    <polygon points="200,140 344,118 344,170 200,192"/>
-    <ellipse cx="176" cy="346" rx="48" ry="36" transform="rotate(-20 176 346)"/>
-    <ellipse cx="294" cy="324" rx="48" ry="36" transform="rotate(-20 294 324)"/>
+  <circle cx="256" cy="256" r="206" fill="#7A1D29"/>
+  <g transform="translate(256 256) scale(.86) translate(-262 -268)">
+    <!-- mouthpiece -->
+    <path d="M118 150 L176 112 L190 132 L132 170 Z" fill="#2A1A14"/>
+    <rect x="150" y="121" width="12" height="30" rx="3" transform="rotate(-33 156 136)" fill="#E9C25C"/>
+    <!-- neck -->
+    <path d="M176 126 C215 96 262 100 268 150" fill="none" stroke="#F3CF6B" stroke-width="20" stroke-linecap="round"/>
+    <!-- body: narrow at the top, wide at the bow -->
+    <path d="M254 140 L284 140 L306 360 L224 360 Z" fill="#F3CF6B"/>
+    <!-- bow -->
+    <path d="M265 356 C262 462 392 462 392 356" fill="none" stroke="#F3CF6B" stroke-width="82" stroke-linecap="butt"/>
+    <!-- bell -->
+    <path d="M351 360 L433 360 L462 236 L330 236 Z" fill="#F3CF6B"/>
+    <ellipse cx="396" cy="236" rx="68" ry="20" fill="#F9E3A0"/>
+    <ellipse cx="396" cy="238" rx="50" ry="12" fill="#5C141D"/>
+    <!-- shading line along the body -->
+    <path d="M276 150 L292 352" stroke="#D9AC45" stroke-width="8" stroke-linecap="round"/>
+    <!-- keys -->
+    <g fill="#FFF3CF" stroke="#B98A2C" stroke-width="5">
+      <circle cx="262" cy="186" r="13"/>
+      <circle cx="259" cy="226" r="14"/>
+      <circle cx="256" cy="268" r="15"/>
+      <circle cx="253" cy="312" r="16"/>
+      <circle cx="390" cy="318" r="17"/>
+    </g>
   </g>
 </svg>
