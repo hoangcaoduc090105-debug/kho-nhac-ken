@@ -1,0 +1,33 @@
+# Kho Nhạc Kèn — hướng dẫn cho Claude
+
+Sổ bài nhạc YouTube của ba chủ dự án (thổi kèn đệm/solo cho lễ, nhà hàng, tiệc cưới). Ba dùng YouTube Premium trên **Samsung Galaxy Tab A11+ (SM-X230, Android)**. Vấn đề gốc: danh sách video đã tải trong YouTube không xếp theo chữ cái, không chia chủ đề. App này giữ link, chia chủ đề, xếp A → Z, tìm không dấu; bấm "Phát" thì xem ngay trong app (cần mạng), có nút dự phòng mở sang ứng dụng YouTube (bài đã tải phát được khi không có mạng).
+
+Ứng dụng thứ ba của chủ dự án, sau My Gym Progress (`~/Documents/my-gym-progress`) và Bếp Nhà (`~/Documents/App nấu ăn`). Giữ cùng tinh thần: local-first, không backend, không tài khoản, người lớn tuổi dễ dùng.
+
+## Cách làm việc
+- Trả lời và viết giao diện bằng **tiếng Việt**, giọng miền Nam, xưng "ba".
+- Việc lớn/đổi hướng: trình bày phương án, chờ duyệt. Ưu tiên: đơn giản, không tốn phí, không phải bảo trì.
+- Báo cáo trung thực cái gì đã thử, cái gì chưa. Commit/push chỉ khi được yêu cầu.
+- **Đừng làm phức tạp**: chủ dự án nói rõ ba lớn tuổi, chỉ cần giải đúng vấn đề.
+
+## Kiến trúc
+- Trang tĩnh thuần, **không bước build**: `index.html`, `styles.css`, `app.js` (JS thường, không thư viện), `sw.js`, `manifest.webmanifest`, `icons/`.
+- Dữ liệu: một khóa `localStorage` `khonhacken.v1` = `{ app, version, topics[{id,name,icon}], videos[{id,ytId,title,note,topicIds[],addedAt}], settings{size,sort}, lastBackup }`. Đổi cấu trúc thì tăng `version` và chuyển đổi trong `load()`; file sao lưu cũ vẫn phải khôi phục được.
+- Điều hướng bằng hash (`#/`, `#/cd/<id|all|none>`, `#/them?cd=`, `#/sua/<id>`, `#/phat/<id>`, `#/chu-de`, `#/cai-dat`, `#/huong-dan`) để nút Quay lại của Android chạy đúng.
+- Máy rộng ≥ 900 px (tablet nằm ngang): cột chủ đề trái + danh sách phải. Hẹp hơn: lưới chủ đề → trang chủ đề.
+- Tên bài lấy tự động qua YouTube oEmbed (có CORS). Ảnh bìa `i.ytimg.com/vi/<id>/mqdefault.jpg`. CSP trong `index.html` chỉ cho phép đúng các nguồn này + Google Fonts.
+- **Phát trong app** (chủ dự án yêu cầu 2026-12-05): `#/phat/<id>` nhúng `https://www.youtube.com/embed/<id>` (không dùng `youtube-nocookie` để Chrome đã đăng nhập Premium có cơ hội không bị quảng cáo — chưa kiểm trên máy ba). Trình phát nhúng **cần mạng**; bài tải về bằng Premium chỉ phát không mạng trong ứng dụng YouTube, nên màn hình phát luôn có nút "Mở trong ứng dụng YouTube", và khi `navigator.onLine` là false thì hiện nút đó thay cho video. Xoay máy không được vẽ lại màn hình này (video sẽ phát lại từ đầu). iframe phải gửi referrer (`strict-origin-when-cross-origin`), thiếu là YouTube báo lỗi 153.
+- **Share target** trong manifest: khi đã cài app (Chrome Android), trong YouTube bấm Chia sẻ → "Nhạc Kèn" → mở `./?text=<link>` → `takeShare()` chuyển sang `#/them` với link điền sẵn.
+- Service worker: tệp của app lấy mạng trước rồi mới tới bản lưu (để cập nhật tự tới); ảnh bìa và font lấy bản lưu trước. Đổi danh sách tệp thì tăng `VERSION` trong `sw.js`.
+
+## Quy tắc
+- Xếp tên bằng `Intl.Collator('vi')`; nhóm chữ cái bỏ dấu thanh nhưng **Đ để riêng** sau D. Tìm kiếm bỏ dấu (`plain()`), mọi từ phải khớp (tên + ghi chú).
+- Một bài thuộc nhiều chủ đề được. Không trùng video (`ytId`). Xoá chủ đề không xoá bài; bài không còn chủ đề hiện ở "Chưa xếp chủ đề".
+- Khôi phục sao lưu là **chỉ thêm** (gộp theo tên chủ đề và `ytId`), không ghi đè.
+- Giao diện: chữ ≥ 18 px (3 cỡ: 18/20/22 px gốc), vùng chạm ≥ 56 px (nút chữ cái 48 px), biểu tượng luôn kèm chữ, hộp xác nhận có nút an toàn to ở trên. Màu đồng thau `--brass` chỉ để trang trí, không dùng cho chữ.
+
+## Chạy thử
+```bash
+cd ~/Documents/kho-nhac-ken && python3 -m http.server 8765   # mở http://localhost:8765
+```
+Service worker và share target chỉ chạy trên https (sau khi triển khai). Biểu tượng: sửa `scripts/icon.svg` rồi `node scripts/build-icons.mjs` (mượn `sharp` trong thư mục App nấu ăn).
