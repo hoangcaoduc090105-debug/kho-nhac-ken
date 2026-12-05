@@ -2,6 +2,11 @@
 
 Sổ bài nhạc YouTube của ba chủ dự án (thổi kèn đệm/solo cho lễ, nhà hàng, tiệc cưới). Ba dùng YouTube Premium trên **Samsung Galaxy Tab A11+ (SM-X230, Android)**. Vấn đề gốc: danh sách video đã tải trong YouTube không xếp theo chữ cái, không chia chủ đề. App này giữ link, chia chủ đề, xếp A → Z, tìm không dấu; bấm "Phát" thì xem ngay trong app (cần mạng), có nút dự phòng mở sang ứng dụng YouTube (bài đã tải phát được khi không có mạng).
 
+- Trang đang chạy: https://hoangcaoduc090105-debug.github.io/kho-nhac-ken/
+- Kho mã: https://github.com/hoangcaoduc090105-debug/kho-nhac-ken (công khai, nhánh `main`). GitHub Pages lấy thẳng từ `main` / thư mục gốc, không có bước build: **push lên `main` là triển khai ngay** (khoảng 1 phút).
+- Không có `gh`. Đẩy mã dùng khóa trong Keychain (khóa fine-grained, đã thêm quyền với kho này 2026-12-05).
+- Đã kiểm trên trang thật bằng trình duyệt máy tính (2026-12-05): mở từ link chia sẻ `?text=`, lấy tên bài, service worker đăng ký, phát video trong app (có quảng cáo khi chưa đăng nhập Premium). **Chưa thử trên Galaxy Tab của ba**: cài ra màn hình chính, "Nhạc Kèn" trong bảng Chia sẻ của YouTube, quảng cáo khi đã đăng nhập Premium, mở app khi mất mạng.
+
 Ứng dụng thứ ba của chủ dự án, sau My Gym Progress (`~/Documents/my-gym-progress`) và Bếp Nhà (`~/Documents/App nấu ăn`). Giữ cùng tinh thần: local-first, không backend, không tài khoản, người lớn tuổi dễ dùng.
 
 ## Cách làm việc
