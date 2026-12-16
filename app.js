@@ -122,6 +122,27 @@ function parseYouTubeId(text) {
 const ytUrl = (id) => 'https://www.youtube.com/watch?v=' + id;
 const ytThumb = (id) => 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
 
+// Máy Android (kể cả tablet đang để Chrome ở chế độ "trang cho máy tính", lúc đó trình duyệt tự xưng là Linux).
+const ON_ANDROID = /Android/i.test(navigator.userAgent) ||
+  (/Linux/i.test(navigator.userAgent) && !/CrOS/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0);
+const isOffline = () => navigator.onLine === false;
+
+/**
+ * Link mở bài trong ứng dụng YouTube. Bản ba tải bằng Premium bị khoá trong ứng dụng YouTube,
+ * app này không đọc được, nên lúc mất mạng chỉ có đường này. Trên Android dùng link intent://
+ * để chắc chắn mở ứng dụng YouTube (link https thường có thể bị mở trong Chrome, mất mạng là trắng trang).
+ */
+const ytAppUrl = (id) => ON_ANDROID
+  ? `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=com.google.android.youtube;end`
+  : ytUrl(id);
+const ytAppAttrs = (id) => `href="${ytAppUrl(id)}"${ON_ANDROID ? '' : ' target="_blank" rel="noopener"'}`;
+
+/** Mở bài trong ứng dụng YouTube (gọi ngay trong lúc ba bấm nút). */
+function openInYouTube(ytId) {
+  if (ON_ANDROID) location.href = ytAppUrl(ytId);
+  else window.open(ytUrl(ytId), '_blank', 'noopener');
+}
+
 async function fetchTitle(id) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -503,9 +524,11 @@ function player(videoId, setId) {
     }
   }
   const topics = v.topicIds.map(topicById).filter(Boolean).map((t) => `${esc(t.icon)} ${esc(t.name)}`).join(' · ');
-  const online = navigator.onLine !== false;
+  const online = !isOffline();
   const src = `https://www.youtube.com/embed/${v.ytId}?autoplay=1&playsinline=1&rel=0&hl=vi`;
-  const openYt = (primary) => `<a class="btn ${primary ? 'primary big' : ''}" href="${ytUrl(v.ytId)}" target="_blank" rel="noopener"><span class="icon">↗</span> Mở trong ứng dụng YouTube</a>`;
+  const openYt = (primary) => primary
+    ? `<a class="btn primary big" ${ytAppAttrs(v.ytId)}><span class="icon">▶</span> Phát bản đã tải trong YouTube</a>`
+    : `<a class="btn" ${ytAppAttrs(v.ytId)}><span class="icon">↗</span> Mở trong ứng dụng YouTube</a>`;
   $('#app').innerHTML = `<div class="page">
     <button class="btn back" id="b-back">‹ Quay lại danh sách</button>
     <div class="pwrap ${setNav ? 'inset' : ''}">
@@ -513,8 +536,8 @@ function player(videoId, setId) {
       ${topics || v.note ? `<p class="pmeta">${topics}${v.note ? ` <span class="vnote">📝 ${esc(v.note)}</span>` : ''}</p>` : ''}
       ${online
         ? `<div class="player"><iframe src="${src}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
-        : `<div class="banner"><p>📴 Máy đang không có mạng nên không phát trong app được. Bài nào ba đã tải về thì vẫn phát được trong ứng dụng YouTube.</p></div>
-           <div class="stack">${openYt(true)}<button class="btn" id="b-retry">↻ Có mạng rồi, thử phát lại</button></div>`}
+        : `<div class="banner"><p>📴 Đang không có mạng. Bài ba đã tải về sẽ phát bằng <b>ứng dụng YouTube</b>: bấm nút đỏ bên dưới. Phát xong ba bấm nút <b>Quay lại</b> của máy để về đây.</p></div>
+           <div class="stack">${openYt(true)}<button class="btn" id="b-retry">↻ Có mạng rồi, phát ngay trong app</button></div>`}
       ${setNav}
       <div class="prow">
         ${online ? openYt(false) : ''}
@@ -526,7 +549,12 @@ function player(videoId, setId) {
   const retry = $('#b-retry');
   if (retry) retry.onclick = () => player(videoId, setId);
   // Sang bài khác trong danh sách: thay trang hiện tại, để nút Quay lại vẫn về thẳng danh sách.
-  $$('[data-go]').forEach((b) => (b.onclick = () => { if (b.dataset.go) location.replace(`#/phat/${b.dataset.go}?ds=${set.id}`); }));
+  $$('[data-go]').forEach((b) => (b.onclick = () => {
+    if (!b.dataset.go) return;
+    location.replace(`#/phat/${b.dataset.go}?ds=${set.id}`);
+    // Mất mạng: mở luôn bài kế trong YouTube, khỏi bấm thêm lần nữa.
+    if (isOffline()) { const nv = videoById(b.dataset.go); if (nv) setTimeout(() => openInYouTube(nv.ytId), 50); }
+  }));
 }
 
 /* ---------- buổi diễn: danh sách bài theo thứ tự cho từng buổi ---------- */
@@ -1095,7 +1123,7 @@ function guide() {
         <li>Bấm vào chủ đề (ví dụ <b>Giáng sinh</b>): các bài xếp theo chữ cái A → Z. Bấm chữ cái ở trên để nhảy nhanh.</li>
         <li>Hoặc gõ vào ô <b>Tìm bài</b>: gõ không dấu cũng ra, ví dụ “dem thanh” ra “Đêm Thánh Vô Cùng”.</li>
         <li>Bấm <b>▶ Phát</b> để xem bài ngay trong app (cần có mạng). Bấm nút ⛶ ở góc video để phóng to toàn màn hình.</li>
-        <li>Chỗ diễn không có mạng? Bấm <b>▶ Phát</b> rồi bấm <b>Mở trong ứng dụng YouTube</b>: bài nào ba đã tải về bằng YouTube Premium thì vẫn phát được ở đó.</li>
+        <li>Chỗ diễn không có mạng? Cứ bấm <b>▶ Phát</b> như thường: app tự mở <b>ứng dụng YouTube</b> để phát bản ba đã tải bằng YouTube Premium. Phát xong bấm nút <b>Quay lại</b> của máy để về app. Bài nào <b>chưa tải</b> thì không phát được khi mất mạng, nên trước buổi diễn ba nhớ tải đủ các bài.</li>
       </ol>
     </div>
     <div class="card guide">
@@ -1161,6 +1189,17 @@ document.addEventListener('error', (e) => {
 }, true);
 
 window.addEventListener('hashchange', render);
+// Mất mạng mà bấm Phát: vẫn sang màn hình phát (để lúc quay lại thấy đúng bài, "Bài 3 / 8"),
+// đồng thời mở luôn bản đã tải trong ứng dụng YouTube. Trong app không thể phát bản đã tải.
+document.addEventListener('click', (e) => {
+  if (!isOffline() || e.defaultPrevented || e.button !== 0) return;
+  const a = e.target.closest && e.target.closest('a[href^="#/phat/"]');
+  if (!a) return;
+  const v = videoById(a.getAttribute('href').slice('#/phat/'.length).split('?')[0]);
+  if (v) setTimeout(() => openInYouTube(v.ytId), 50);
+});
+// Có mạng trở lại khi đang ở màn hình "không có mạng": tự phát lại trong app.
+window.addEventListener('online', () => { if ($('#b-retry')) render(); });
 // Xoay máy: chỉ vẽ lại trang chính và trang chủ đề (các trang khác không đổi bố cục, và vẽ lại sẽ làm video phát lại từ đầu).
 WIDE.addEventListener('change', () => { if (/^(#\/?)?$|^#\/cd/.test(location.hash)) render(); });
 window.addEventListener('storage', (e) => { if (e.key === STORE_KEY) { db = load(); render(); } });
