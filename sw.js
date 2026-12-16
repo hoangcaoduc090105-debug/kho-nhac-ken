@@ -1,7 +1,7 @@
 // Lets the app open without internet once it has been opened once.
 // App files: try the network first (so updates arrive), fall back to the saved copy.
 // Video thumbnails and the font: use the saved copy first.
-const VERSION = 'khonhac-v2';
+const VERSION = 'khonhac-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
